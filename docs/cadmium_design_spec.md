@@ -152,3 +152,24 @@ $$EV_{\text{target}} = EV_{100} + \text{CalOffset}_{\text{mode}} + \log_2\!\left
   - **Upper Bay (~30% height)**: Framed optical viewfinder (Reflected Mode) with `35 / 45 / 50 / 135mm` brightlines, spot reticle, live `EV / Lux` badge, and `REF / INC` switch.
   - **Lower Instrument Bay (~70% height)**: Active 70s theme faceplate.
 - **Bottom Navigation Bar**: `METER` | `FILM LOG` | `TIMER` | `SETTINGS` (houses `+ LOG FRAME`, inline theme selector, stop increments, calibration sliders, haptics, audio, and GPS default).
+
+---
+
+## 6. Project Structure & Verification (`v1.4.0` / `versionCode = 6`)
+
+### 6.1 Key Source & Test Files
+- **Domain**: `ExposureMath.kt`, `StopScales.kt`, `ReciprocityEngine.kt`, `Model.kt` (`FramelineOption`: `OFF`, `35mm`, `45mm`, `50mm`, `135mm`)
+- **Sensors**: `ReflectedCameraMeter.kt`, `IncidentLightMeter.kt`, `LocationHelper.kt`, `TactileFeedback.kt`
+- **Data**: `CadmiumDatabase.kt`, `SettingsRepository.kt`, `RollExporter.kt`
+- **UI Components**:
+  - `FixedApertureShutterDial.kt` (`FixedApertureDialMath`, Theme 1 fixed `f/1.4–f/22` arch + rotating shutter ring + recessed ISO hub)
+  - `RotaryDial.kt` (`HalfCircleDial`, `HalfCircleCoupledDial`, `HalfCircleDialGeometry` anti-overlap solver)
+  - `AnalogGauges.kt` (`GalvanometerEvNeedle` 0–18 EV, `GalvanometerMatchNeedle`, `VintageLedScaleReadout`, `ShutterHoldButton`)
+  - `ViewfinderBay.kt` (`FramelineMath`, CameraX viewfinder, spot/center-weighted reticle, Incident Lumisphere)
+- **Themes**: `ChromeSlrFaceplate.kt`, `HandheldMeterFaceplate.kt`, `BlackBrassSlrFaceplate.kt`
+- **Unit Tests (25 tests)**: `ExposureMathTest.kt` (8), `FixedApertureDialMathTest.kt` (4), `HalfCircleDialGeometryTest.kt` (3), `FramelineMathTest.kt` (2), `ReciprocityEngineTest.kt` (3), `RollExporterTest.kt` (2), `StopScalesTest.kt` (3)
+
+### 6.2 Build & CI
+- **Local**: `./gradlew testDebugUnitTest assembleDebug`
+- **GitHub Actions** (`.github/workflows/android.yml`): Runs unit tests + debug APK build on `main` pushes/PRs, and automatically publishes `Cadmium-<tag>-debug.apk` to GitHub Releases on `v*` tags.
+
