@@ -1,0 +1,21 @@
+# Gradle & Android build artifacts
+.gradle/
+build/
+app/build/
+captures/
+*.apk
+*.ap_
+*.aab
+*.dex
+
+# Kotlin / IDE / OS files
+.kotlin/
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Local machine configuration
+local.properties
+*.jks
+*.keystore
