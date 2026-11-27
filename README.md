@@ -1,32 +1,29 @@
-# Selenium — 1970s Analog Light Meter & Film Companion
+# Selenium
 
-**Selenium** (`com.selenium.lightmeter`) is an offline-first native Android light meter and analog film photography companion built with Kotlin, Jetpack Compose, CameraX/Camera2, and Room.
+**Selenium** (`com.selenium.lightmeter`) is an offline-first native Android light meter and film photography companion built with Kotlin, Jetpack Compose, Camera2/CameraX, Room, and Preferences DataStore.
 
-## Features
+## Technical Overview
 
-- **Dual Metering Engine**:
-  - **Reflected Metering**: Live rear camera viewfinder using Camera2 exposure metadata (`LENS_APERTURE`, `SENSOR_EXPOSURE_TIME`, `SENSOR_SENSITIVITY`) plus Y-plane luminance ROI refinement for **Center-Weighted** and **Tap-to-Spot** metering.
-  - **Incident Metering**: Ambient light sensor (`Sensor.TYPE_LIGHT`) calibrated to ISO 2720 ($C = 250\text{ lx}\cdot\text{s}$), with automatic camera release to conserve battery.
-- **3 Tactile 1970s Instrument Themes**:
-  - **Chrome SLR**: Brushed-chrome fixed aperture arch (`f/1.4`–`f/22`), auto-rotating matte-black shutter dial (`Av`/`Tv`/`M`), recessed ISO hub window, and `0..18 EV` analog galvanometer needle.
-  - **Handheld Meter (Luna)**: Matte-black & cream side-mounted half-circle concentric coupled calculator dial (`HalfCircleCoupledDial`), equivalent pairs quick-read ribbon, and ISO half-circle dial.
-  - **Black & Brass (AE-1)**: `Av`/`Tv` priority rocker, smoked-glass 70s LED exposure bar, and brass-trimmed side-mounted half-circle dials.
-- **Viewfinder Brightline Framelines**: Full-frame equivalent `35mm`, `45mm`, `50mm`, and `135mm` 3:2 rangefinder brightline overlays computed from the device's physical camera sensor & focal length.
-- **Reciprocity Calculator & Timer**: Built-in curves for 15+ classic stocks (Ilford, Kodak, Fujifilm, CineStill, Fomapan) plus custom exponent $p$, screen-awake countdown, and 3-2-1 audio/haptic cues.
-- **Film Roll Notebook**: Local Room database for tracking rolls and frames with optional viewfinder reference snapshots, offline GPS coordinates, and `.csv`/`.txt` export.
-- **100% Offline & Tactile**: Zero analytics, zero Play Services dependencies, Volume Up/Down hardware Hold/Lock trigger, mechanical haptics, and synthesized `SoundPool` clicks.
+- **Reflected Metering (`ReflectedCameraMeter`)**: Live CameraX preview with `Camera2Interop` capture metadata (`LENS_APERTURE`, `SENSOR_EXPOSURE_TIME`, `SENSOR_SENSITIVITY`) and YUV_420_888 Y-plane luminance ROI refinement for **Center-Weighted** (60% central 25% zone / 40% surround) and **Tap-to-Spot** (`FocusMeteringAction`) metering.
+- **Incident Metering (`IncidentLightMeter`)**: Uses `Sensor.TYPE_LIGHT` calibrated to ISO 2720 ($C = 250\text{ lx}\cdot\text{s}$), releasing the camera pipeline while active.
+- **Exposure & Calibration (`ExposureMath`, `StopScales`)**: Full, 1/2, and 1/3-stop scales (`ISO 6–12800`, `f/1.0–f/64`, `1/8000s–60s`), `-3 to +3 EV` compensation, independent Reflected/Incident calibration offsets (`±3.0 EV` in `0.1 EV` steps), and EMA damping ($\alpha = 0.26$) with Hold/Lock + hardware Volume key trigger.
+- **3 Instrument Faceplates**: **Chrome SLR** (fixed aperture arch, rotating shutter ring, `0–18 EV` galvanometer needle), **Handheld Meter** (concentric coupled half-circle dial), and **Black & Brass** (`Av`/`Tv` priority rocker + LED bar), all sharing `MeterUiState`.
+- **Optical Framelines & Companion Tools**: Sensor-derived 35mm-equivalent brightlines (`35 / 45 / 50 / 135mm`), reciprocity calculator & timer (`15+` film stocks + custom $p$), Room-backed Film Roll Notebook with optional JPEG thumbnails, offline `LocationManager` GPS coordinates, and `.csv`/`.txt` export.
+- **Zero Telemetry & Offline**: No analytics, no network permissions, no Play Services hard dependencies; procedural `SoundPool` clicks and `Vibrator` haptics.
 
-## Requirements & Build
+## Build & Test
 
-- **Android Studio / CLI**: JDK 17+ (tested on JDK 21) & Android SDK Platform 35 (`minSdk = 26`, `targetSdk = 35`)
+- **Requirements**: JDK 17+ and Android SDK Platform 35 (`minSdk = 26`, `targetSdk = 35`)
 
 ```bash
-# Run all unit tests
+# Run unit tests (25 tests)
 ./gradlew testDebugUnitTest
 
 # Build debug APK
 ./gradlew assembleDebug
 ```
+
+Prebuilt APKs are published on [GitHub Releases](https://github.com/Gabriel1100011/selenium-lightmeter/releases) on `v*` tags via [`.github/workflows/android.yml`](.github/workflows/android.yml).
 
 ## Documentation
 
