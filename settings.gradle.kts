@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Cadmium"
+rootProject.name = "Selenium"
 include(":app")

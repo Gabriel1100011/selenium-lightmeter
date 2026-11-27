@@ -1,6 +1,6 @@
-# Cadmium — 1970s Analog Light Meter & Film Companion
+# Selenium — 1970s Analog Light Meter & Film Companion
 
-**Cadmium** (`com.cadmium.lightmeter`) is an offline-first native Android light meter and analog film photography companion built with Kotlin, Jetpack Compose, CameraX/Camera2, and Room.
+**Selenium** (`com.selenium.lightmeter`) is an offline-first native Android light meter and analog film photography companion built with Kotlin, Jetpack Compose, CameraX/Camera2, and Room.
 
 ## Features
 
@@ -30,7 +30,7 @@
 
 ## Documentation
 
-See [docs/cadmium_design_spec.md](docs/cadmium_design_spec.md) for the full optical mathematics, sensor pipeline, and UI architecture.
+See [docs/selenium_design_spec.md](docs/selenium_design_spec.md) for the full optical mathematics, sensor pipeline, and UI architecture.
 
 ## License
 

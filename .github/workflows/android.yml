@@ -39,7 +39,7 @@ jobs:
       - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: cadmium-debug-apk
+          name: selenium-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Publish GitHub Release on version tag
@@ -47,7 +47,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk "Cadmium-${GITHUB_REF_NAME}-debug.apk"
-          gh release create "$GITHUB_REF_NAME" "Cadmium-${GITHUB_REF_NAME}-debug.apk" \
-            --title "Cadmium $GITHUB_REF_NAME" \
+          cp app/build/outputs/apk/debug/app-debug.apk "Selenium-${GITHUB_REF_NAME}-debug.apk"
+          gh release create "$GITHUB_REF_NAME" "Selenium-${GITHUB_REF_NAME}-debug.apk" \
+            --title "Selenium $GITHUB_REF_NAME" \
             --generate-notes

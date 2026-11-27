@@ -1,2 +1,2 @@
-# Cadmium ProGuard rules
--keep class com.cadmium.lightmeter.data.db.** { *; }
+# Selenium ProGuard rules
+-keep class com.selenium.lightmeter.data.db.** { *; }

@@ -6,15 +6,15 @@ plugins {
 }
 
 android {
-    namespace = "com.cadmium.lightmeter"
+    namespace = "com.selenium.lightmeter"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.cadmium.lightmeter"
+        applicationId = "com.selenium.lightmeter"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "1.4.0"
+        versionCode = 1
+        versionName = "1.0-beta"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
