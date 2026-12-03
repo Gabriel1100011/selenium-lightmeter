@@ -204,7 +204,7 @@ fun SettingsSheet(
                         val selected = theme == settings.theme
                         val shortLabel = when (theme) {
                             MeterTheme.CHROME_SLR -> "Chrome"
-                            MeterTheme.HANDHELD_METER -> "Luna"
+                            MeterTheme.HANDHELD_METER -> "SR-T 102"
                             MeterTheme.BLACK_BRASS_SLR -> "Brass"
                         }
                         Column(

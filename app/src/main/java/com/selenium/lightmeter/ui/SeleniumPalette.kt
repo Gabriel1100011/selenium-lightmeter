@@ -53,25 +53,25 @@ object SeleniumPalettes {
     )
 
     val HandheldMeter = VintagePalette(
-        bodySurface = Color(0xFF1B1A18),
-        topPlateStart = Color(0xFF2C2A27),
-        topPlateMid = Color(0xFF23211E),
-        topPlateEnd = Color(0xFF1A1816),
-        leatherette = Color(0xFF191816),
-        leatheretteGrain = Color(0xFF262420),
-        dialFace = Color(0xFFF0E7D4), // Warm vintage cream dial plate
-        dialRimLight = Color(0xFFD7D2C8),
-        dialRimDark = Color(0xFF5D5952),
-        primaryText = Color(0xFFF3EBDC),
-        secondaryText = Color(0xFFB5AC9B),
-        topPlateText = Color(0xFFEDE4D2),
-        accentOrange = Color(0xFFD94A27),
-        accentGreen = Color(0xFF2E8B57),
-        accentBrass = Color(0xFFC9A65B),
-        accentRedLed = Color(0xFFE33E2B),
-        accentAmberLed = Color(0xFFE59D2E),
-        cardSurface = Color(0xFF262421),
-        borderSubtle = Color(0xFF423E38)
+        bodySurface = Color(0xFF141416), // Satin black enamel
+        topPlateStart = Color(0xFF232326),
+        topPlateMid = Color(0xFF1A1A1D),
+        topPlateEnd = Color(0xFF121214),
+        leatherette = Color(0xFF151517),
+        leatheretteGrain = Color(0xFF212124),
+        dialFace = Color(0xFF1B1B1E), // Black anodized dials
+        dialRimLight = Color(0xFFDAD8D2), // Brushed chrome bezels
+        dialRimDark = Color(0xFF52504C),
+        primaryText = Color(0xFFF4F3EE), // Crisp white engraving
+        secondaryText = Color(0xFFA7A59E),
+        topPlateText = Color(0xFFF0EFEA),
+        accentOrange = Color(0xFFE85D2A), // Minolta CLC / meter needle orange
+        accentGreen = Color(0xFF39A96B),
+        accentBrass = Color(0xFFD4D2CC), // Chrome accent
+        accentRedLed = Color(0xFFE8412A),
+        accentAmberLed = Color(0xFFFFA52C),
+        cardSurface = Color(0xFF1E1E21),
+        borderSubtle = Color(0xFF38383C)
     )
 
     val BlackBrassSlr = VintagePalette(

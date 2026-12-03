@@ -37,6 +37,7 @@ data class AppSettings(
     val selectedReciprocityStockId: String = "ilford_hp5",
     val customReciprocityP: Double = 1.30,
     val activeRollId: Long? = null,
+    val activeFlashId: Long? = null,
     val lastIso: Int = 400,
     val lastApertureAv: Double = 5.0, // f/5.6
     val lastShutterTv: Double = 7.0   // 1/125
@@ -59,6 +60,7 @@ class SettingsRepository(private val context: Context) {
         val RECIP_STOCK = stringPreferencesKey("recip_stock_id")
         val CUSTOM_RECIP_P = doublePreferencesKey("custom_recip_p")
         val ACTIVE_ROLL_ID = longPreferencesKey("active_roll_id")
+        val ACTIVE_FLASH_ID = longPreferencesKey("active_flash_id")
         val LAST_ISO = intPreferencesKey("last_iso")
         val LAST_APERTURE_AV = doublePreferencesKey("last_aperture_av")
         val LAST_SHUTTER_TV = doublePreferencesKey("last_shutter_tv")
@@ -92,6 +94,7 @@ class SettingsRepository(private val context: Context) {
             selectedReciprocityStockId = prefs[Keys.RECIP_STOCK] ?: "ilford_hp5",
             customReciprocityP = prefs[Keys.CUSTOM_RECIP_P] ?: 1.30,
             activeRollId = prefs[Keys.ACTIVE_ROLL_ID],
+            activeFlashId = prefs[Keys.ACTIVE_FLASH_ID],
             lastIso = prefs[Keys.LAST_ISO] ?: 400,
             lastApertureAv = prefs[Keys.LAST_APERTURE_AV] ?: 5.0,
             lastShutterTv = prefs[Keys.LAST_SHUTTER_TV] ?: 7.0
@@ -113,6 +116,9 @@ class SettingsRepository(private val context: Context) {
     suspend fun setCustomReciprocityP(p: Double) = update { it[Keys.CUSTOM_RECIP_P] = p.coerceIn(1.0, 2.2) }
     suspend fun setActiveRollId(rollId: Long?) = update {
         if (rollId == null) it.remove(Keys.ACTIVE_ROLL_ID) else it[Keys.ACTIVE_ROLL_ID] = rollId
+    }
+    suspend fun setActiveFlashId(flashId: Long?) = update {
+        if (flashId == null) it.remove(Keys.ACTIVE_FLASH_ID) else it[Keys.ACTIVE_FLASH_ID] = flashId
     }
     suspend fun saveDialState(iso: Int, apertureAv: Double, shutterTv: Double) = update {
         it[Keys.LAST_ISO] = iso

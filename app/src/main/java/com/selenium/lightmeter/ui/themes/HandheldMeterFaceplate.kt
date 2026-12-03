@@ -3,119 +3,163 @@ package com.selenium.lightmeter.ui.themes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.selenium.lightmeter.domain.SlrLockMode
 import com.selenium.lightmeter.domain.StopIncrement
 import com.selenium.lightmeter.domain.StopScales
 import com.selenium.lightmeter.ui.MeterUiState
 import com.selenium.lightmeter.ui.VintagePalette
 import com.selenium.lightmeter.ui.components.DialEdge
 import com.selenium.lightmeter.ui.components.DialTick
-import com.selenium.lightmeter.ui.components.HalfCircleCoupledDial
 import com.selenium.lightmeter.ui.components.HalfCircleDial
+import com.selenium.lightmeter.ui.components.LollipopMatchNeedleGauge
 import com.selenium.lightmeter.ui.components.ShutterHoldButton
 import com.selenium.lightmeter.ui.components.leatheretteTexture
+import kotlin.math.abs
 
 /**
- * Theme 2: Matte Black & Cream Vintage Handheld Meter (Gossen Luna-Pro / Sekonic L-398 inspired).
- * Large right-edge half-circle concentric coupled Shutter/Aperture calculator dial +
- * bottom-left ISO half-circle dial, EV/pair readout, and quick-read equivalent pairs ribbon.
+ * Theme 2: 1973 Minolta SR-T 102 Black.
+ * Satin black enamel top plate with brushed chrome bezels, Contrast Light Compensator (CLC)
+ * Lollipop Follow-Needle galvanometer window, top-deck M/Av/Tv + recessed ASA/ISO window,
+ * and dual side-mounted half-circle Aperture (left) and Shutter (right) dials.
  */
 @Composable
 fun HandheldMeterFaceplate(
     state: MeterUiState,
     palette: VintagePalette,
     onSelectIsoIndex: (Int) -> Unit,
-    onSelectCoupledPairIndex: (Int) -> Unit,
+    onSelectApertureIndex: (Int) -> Unit,
+    onSelectShutterIndex: (Int) -> Unit,
     onSelectExposureComp: (Double) -> Unit,
+    onSelectSlrLockMode: (SlrLockMode) -> Unit,
     onToggleHold: () -> Unit,
     onOpenReciprocityTimer: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val inc = state.settings.stopIncrement
     val isoStops = remember(inc) { StopScales.isoStops(inc) }
-    val isoTicks = remember(isoStops) { isoStops.map { DialTick(label = it.label) } }
+    val apertureStops = remember(inc) { StopScales.apertureStops(inc) }
+    val shutterStops = remember(inc) { StopScales.shutterStops(inc) }
     val compValues = remember(inc) { StopScales.exposureCompValues(inc) }
+
+    val apertureTicks = remember(apertureStops) {
+        apertureStops.map { stop ->
+            DialTick(
+                label = stop.label.removePrefix("f/"),
+                accentColor = if (abs(stop.fNumber - 5.6) < 0.2) palette.accentOrange else null
+            )
+        }
+    }
+    val shutterTicks = remember(shutterStops) {
+        shutterStops.map { stop ->
+            DialTick(
+                label = stop.label.removeSuffix("s"),
+                accentColor = when {
+                    stop.label == "1/60" -> palette.accentOrange
+                    stop.seconds >= 1.0 -> palette.accentGreen
+                    else -> null
+                }
+            )
+        }
+    }
+
     val isoIdx = isoStops.indexOfFirst { it.iso == state.isoStop.iso }.coerceAtLeast(0)
-    val pairs = state.evaluation.equivalentPairs
-    val activePair = pairs.getOrNull(state.selectedCoupledIndex.coerceIn(0, (pairs.lastIndex).coerceAtLeast(0)))
+    val apertureIdx = apertureStops.indexOfFirst { it.label == state.effectiveAperture.label }.coerceAtLeast(0)
+    val shutterIdx = shutterStops.indexOfFirst { it.label == state.effectiveShutter.label }.coerceAtLeast(0)
 
     val majorInterval = when (inc) {
         StopIncrement.FULL -> 1
         StopIncrement.HALF -> 2
         StopIncrement.THIRD -> 3
     }
-    val isoStepDeg = when (inc) {
-        StopIncrement.FULL -> 28f
-        StopIncrement.HALF -> 18f
-        StopIncrement.THIRD -> 14f
+    val dialStepDeg = when (inc) {
+        StopIncrement.FULL -> 25f
+        StopIncrement.HALF -> 17f
+        StopIncrement.THIRD -> 13f
     }
 
-    BoxWithConstraints(
+    val dialedEv = state.effectiveAperture.stopValue + state.effectiveShutter.stopValue
+    val isBalanced = abs(state.evaluation.targetEv - dialedEv) <= 0.25
+
+    Column(
         modifier = modifier
             .fillMaxSize()
             .clip(RoundedCornerShape(14.dp))
             .leatheretteTexture(palette)
-            .border(1.5.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
-            .padding(vertical = 8.dp)
+            .border(1.5.dp, palette.dialRimDark, RoundedCornerShape(14.dp))
     ) {
-        val headerH = 30.dp
-        val ribbonH = if (pairs.isNotEmpty()) 46.dp else 0.dp
-        val availHeight = (maxHeight - headerH - ribbonH - 12.dp).coerceAtLeast(220.dp)
-        val maxCoupledByWidth = (maxWidth * 0.48f).coerceAtLeast(88.dp)
-        val coupledRadius = ((availHeight * 0.62f) / 2f)
-            .coerceIn(82.dp, 128.dp)
-            .coerceAtMost(maxCoupledByWidth)
-        val isoRadius = ((availHeight * 0.36f) / 2f).coerceIn(52.dp, 78.dp)
-
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.SpaceBetween,
-            horizontalAlignment = Alignment.CenterHorizontally
+        // 1. Satin black enamel top-deck nameplate strip
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(palette.topPlateStart, palette.topPlateMid, palette.topPlateEnd)
+                    )
+                )
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            // Top header bar: Instrument nameplate + Reciprocity + Exposure Comp
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = "LUNA • COUPLED DIAL",
-                    color = palette.accentBrass,
+                    text = "MINOLTA SR-T 102",
+                    color = palette.topPlateText,
                     fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontFamily = FontFamily.Serif,
                     letterSpacing = 1.2.sp
                 )
+                Text(
+                    text = "CLC",
+                    color = Color(0xFF141311),
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.Black,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(palette.accentOrange)
+                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                )
+            }
 
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 if (state.needsReciprocityAlert) {
                     ReciprocityAlertBadge(palette = palette, onClick = onOpenReciprocityTimer)
                 }
-
                 ExposureCompPill(
                     currentEv = state.exposureCompEv,
                     values = compValues,
@@ -123,184 +167,226 @@ fun HandheldMeterFaceplate(
                     palette = palette
                 )
             }
+        }
 
-            // Middle row: EV & Active Pair Readout (left) + Coupled Half-Circle Dial (right edge)
+        // Subtle chrome trim line separating top plate from body
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(palette.dialRimLight.copy(alpha = 0.25f))
+        )
+
+        // 2. Recessed Lollipop Follow-Needle Galvanometer Window
+        LollipopMatchNeedleGauge(
+            targetEv = state.evaluation.targetEv,
+            dialedEv = dialedEv,
+            palette = palette,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+        )
+
+        // 3. Top-deck controls: M / Av / Tv switch + Recessed ASA/ISO Window + Pair Pill
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // M / Av / Tv Lock Mode Switch
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(Color(0xFF0E0E10))
+                    .border(1.dp, palette.borderSubtle, RoundedCornerShape(5.dp))
+                    .padding(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = 12.dp, end = 10.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xFF141311))
-                        .border(1.dp, palette.accentBrass.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
-                        .padding(horizontal = 12.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                SlrLockMode.entries.forEach { mode ->
+                    val selected = state.slrLockMode == mode
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(if (selected) palette.accentOrange else Color.Transparent)
+                            .clickable { onSelectSlrLockMode(mode) }
+                            .padding(horizontal = 7.dp, vertical = 3.dp)
                     ) {
                         Text(
-                            text = "EV ${"%.1f".format(state.evaluation.targetEv)}",
-                            color = palette.accentAmberLed,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace
-                        )
-                        Text(
-                            text = if (state.isHeld) "HOLD" else "LIVE",
-                            color = if (state.isHeld) palette.accentOrange else palette.accentGreen,
-                            fontSize = 9.sp,
+                            text = mode.label,
+                            color = if (selected) Color(0xFF141311) else palette.primaryText,
+                            fontSize = 10.sp,
                             fontWeight = FontWeight.ExtraBold,
                             fontFamily = FontFamily.Monospace
                         )
                     }
-
-                    Spacer(modifier = Modifier.height(2.dp))
-
-                    if (activePair != null) {
-                        Text(
-                            text = activePair.aperture.label,
-                            color = Color(0xFFF7F2E7),
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontFamily = FontFamily.Monospace
-                        )
-                        Text(
-                            text = activePair.shutter.label,
-                            color = palette.accentOrange,
-                            fontSize = 19.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace
-                        )
-                    } else {
-                        Text(
-                            text = "OUT OF RANGE",
-                            color = palette.accentRedLed,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(2.dp))
-
-                    Text(
-                        text = "ISO ${state.isoStop.label} • ${pairs.size} PAIRS",
-                        color = palette.secondaryText,
-                        fontSize = 9.sp,
-                        fontFamily = FontFamily.Monospace
-                    )
                 }
+            }
 
-                HalfCircleCoupledDial(
-                    edge = DialEdge.RIGHT,
-                    pairs = pairs,
-                    selectedIndex = state.selectedCoupledIndex,
-                    onSelectIndex = onSelectCoupledPairIndex,
-                    palette = palette,
-                    radius = coupledRadius
+            // Recessed ASA / ISO Window (tap < / > or swipe horizontally)
+            var isoDragAccum by remember { mutableFloatStateOf(0f) }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(Color(0xFFEDE7D5))
+                    .border(1.2.dp, palette.dialRimLight.copy(alpha = 0.7f), RoundedCornerShape(5.dp))
+                    .pointerInput(isoIdx, isoStops.size) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { isoDragAccum = 0f },
+                            onDragEnd = { isoDragAccum = 0f },
+                            onDragCancel = { isoDragAccum = 0f },
+                            onHorizontalDrag = { change, dragAmount ->
+                                change.consume()
+                                isoDragAccum += dragAmount
+                                val stepPx = 28f
+                                while (isoDragAccum >= stepPx) {
+                                    isoDragAccum -= stepPx
+                                    if (isoIdx > 0) onSelectIsoIndex(isoIdx - 1)
+                                }
+                                while (isoDragAccum <= -stepPx) {
+                                    isoDragAccum += stepPx
+                                    if (isoIdx < isoStops.lastIndex) onSelectIsoIndex(isoIdx + 1)
+                                }
+                            }
+                        )
+                    }
+                    .padding(horizontal = 6.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    text = "‹",
+                    color = Color(0xFF3A3732),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clickable {
+                        if (isoIdx > 0) onSelectIsoIndex(isoIdx - 1)
+                    }
+                )
+                Text(
+                    text = "ASA ${state.isoStop.label}",
+                    color = Color(0xFF181715),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontFamily = FontFamily.Monospace
+                )
+                Text(
+                    text = "›",
+                    color = Color(0xFF3A3732),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clickable {
+                        if (isoIdx < isoStops.lastIndex) onSelectIsoIndex(isoIdx + 1)
+                    }
                 )
             }
 
-            // Equivalent pairs quick-read ribbon (tap any aligned pair to jump immediately)
-            if (pairs.isNotEmpty()) {
-                LazyRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    itemsIndexed(pairs) { idx, pair ->
-                        val selected = idx == state.selectedCoupledIndex
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(
-                                    if (selected) palette.accentOrange.copy(alpha = 0.22f)
-                                    else Color(0xFF211F1C)
-                                )
-                                .border(
-                                    1.dp,
-                                    if (selected) palette.accentOrange else palette.borderSubtle,
-                                    RoundedCornerShape(6.dp)
-                                )
-                                .clickable { onSelectCoupledPairIndex(idx) }
-                                .padding(horizontal = 9.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = pair.aperture.label,
-                                color = if (selected) palette.accentOrange else Color(0xFFF3EBDC),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.Monospace
-                            )
-                            Text(
-                                text = pair.shutter.label,
-                                color = if (selected) Color(0xFFFFE7D8) else palette.secondaryText,
-                                fontSize = 9.sp,
-                                fontFamily = FontFamily.Monospace
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Bottom control row: ISO Half-Circle Dial (left) + Status + Shutter Hold Button (right)
+            // Active exposure readout pill
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(Color(0xFF0E0E10))
+                    .border(
+                        1.dp,
+                        if (isBalanced) palette.accentGreen.copy(alpha = 0.7f) else palette.borderSubtle,
+                        RoundedCornerShape(5.dp)
+                    )
+                    .padding(horizontal = 7.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    text = "${state.effectiveAperture.label} • ${state.effectiveShutter.label}",
+                    color = palette.primaryText,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        // 4. Lower Deck: Dual Side-Mounted Half-Circle Dials (Aperture left, Shutter right) + Chrome Shutter Release
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            contentAlignment = Alignment.Center
+        ) {
+            val maxByHeight = (maxHeight * 0.92f) / 2f
+            val maxByWidth = maxWidth * 0.36f
+            val sideRadius = minOf(maxByHeight, maxByWidth).coerceIn(72.dp, 124.dp)
+
+            Row(
+                modifier = Modifier.fillMaxSize(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 HalfCircleDial(
                     edge = DialEdge.LEFT,
-                    title = "ASA / ISO",
-                    ticks = isoTicks,
-                    selectedIndex = isoIdx,
-                    onSelectIndex = onSelectIsoIndex,
+                    title = "APERTURE",
+                    ticks = apertureTicks,
+                    selectedIndex = apertureIdx,
+                    onSelectIndex = onSelectApertureIndex,
                     palette = palette,
-                    radius = isoRadius,
-                    centerValueOverride = state.isoStop.label,
-                    brassTrim = true,
-                    degreesPerStep = isoStepDeg,
+                    radius = sideRadius,
+                    centerValueOverride = state.effectiveAperture.label,
+                    brassTrim = false,
+                    degreesPerStep = dialStepDeg,
                     majorLabelInterval = majorInterval
                 )
 
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     Text(
-                        text = "EQUIVALENT PAIRS",
-                        color = palette.secondaryText,
+                        text = if (state.isHeld) "HOLD" else if (isBalanced) "LOCKED" else "MATCH",
+                        color = when {
+                            state.isHeld -> palette.accentOrange
+                            isBalanced -> palette.accentGreen
+                            else -> palette.secondaryText
+                        },
                         fontSize = 9.sp,
+                        fontWeight = FontWeight.ExtraBold,
                         fontFamily = FontFamily.Monospace,
                         letterSpacing = 1.sp
                     )
-                    Text(
-                        text = "${pairs.size} MATCHED",
-                        color = palette.accentBrass,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace
+
+                    ShutterHoldButton(
+                        isHeld = state.isHeld,
+                        onClick = onToggleHold,
+                        palette = palette,
+                        size = 64.dp,
+                        brassFinish = false
                     )
+
                     Text(
-                        text = "ROTATE RING TO SELECT",
-                        color = palette.secondaryText.copy(alpha = 0.7f),
+                        text = when (state.slrLockMode) {
+                            SlrLockMode.MANUAL_NEEDLE -> "MANUAL"
+                            SlrLockMode.APERTURE_LOCK -> "Av AUTO"
+                            SlrLockMode.SHUTTER_LOCK -> "Tv AUTO"
+                        },
+                        color = palette.secondaryText.copy(alpha = 0.8f),
                         fontSize = 8.sp,
-                        fontFamily = FontFamily.Monospace
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        letterSpacing = 0.8.sp
                     )
                 }
 
-                ShutterHoldButton(
-                    isHeld = state.isHeld,
-                    onClick = onToggleHold,
+                HalfCircleDial(
+                    edge = DialEdge.RIGHT,
+                    title = "SHUTTER",
+                    ticks = shutterTicks,
+                    selectedIndex = shutterIdx,
+                    onSelectIndex = onSelectShutterIndex,
                     palette = palette,
-                    size = 62.dp,
-                    brassFinish = true,
-                    modifier = Modifier.padding(end = 12.dp)
+                    radius = sideRadius,
+                    centerValueOverride = state.effectiveShutter.label,
+                    brassTrim = false,
+                    degreesPerStep = dialStepDeg,
+                    majorLabelInterval = majorInterval
                 )
             }
         }

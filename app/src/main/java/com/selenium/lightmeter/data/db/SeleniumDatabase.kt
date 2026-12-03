@@ -15,6 +15,8 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Update
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "film_rolls")
@@ -60,6 +62,14 @@ data class LoggedFrameEntity(
     val referencePhotoPath: String? = null,
     val latitude: Double? = null,
     val longitude: Double? = null
+)
+
+@Entity(tableName = "manual_flashes")
+data class ManualFlashEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val name: String,
+    val guideNumberIso100Meters: Double,
+    val createdAtEpochMs: Long = System.currentTimeMillis()
 )
 
 data class FilmRollWithCount(
@@ -110,22 +120,49 @@ interface FilmNotebookDao {
 
     @Delete
     suspend fun deleteFrame(frame: LoggedFrameEntity)
+
+    @Query("SELECT * FROM manual_flashes ORDER BY createdAtEpochMs DESC, id DESC")
+    fun observeFlashes(): Flow<List<ManualFlashEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertFlash(flash: ManualFlashEntity): Long
+
+    @Update
+    suspend fun updateFlash(flash: ManualFlashEntity)
+
+    @Delete
+    suspend fun deleteFlash(flash: ManualFlashEntity)
 }
 
 @Database(
-    entities = [FilmRollEntity::class, LoggedFrameEntity::class],
-    version = 1,
+    entities = [FilmRollEntity::class, LoggedFrameEntity::class, ManualFlashEntity::class],
+    version = 2,
     exportSchema = false
 )
 abstract class SeleniumDatabase : RoomDatabase() {
     abstract fun filmNotebookDao(): FilmNotebookDao
 
     companion object {
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `manual_flashes` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `guideNumberIso100Meters` REAL NOT NULL,
+                        `createdAtEpochMs` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun build(context: Context): SeleniumDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 SeleniumDatabase::class.java,
                 "selenium_notebook.db"
-            ).build()
+            ).addMigrations(MIGRATION_1_2).build()
     }
 }

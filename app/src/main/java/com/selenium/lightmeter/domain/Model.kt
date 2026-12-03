@@ -11,9 +11,9 @@ enum class MeterTheme(
         inspiration = "Pentax K1000 / Nikon FM"
     ),
     HANDHELD_METER(
-        displayName = "Handheld Meter",
-        subtitle = "Coupled Concentric Dial",
-        inspiration = "Gossen Luna-Pro / Sekonic L-398"
+        displayName = "SR-T 102 Black",
+        subtitle = "Lollipop Follow-Needle",
+        inspiration = "Minolta SR-T 102 (1973)"
     ),
     BLACK_BRASS_SLR(
         displayName = "Black & Brass",

@@ -39,4 +39,15 @@ class FramelineMathTest {
             assertTrue(rect.top >= 0f && rect.bottom <= vh)
         }
     }
+
+    @Test
+    fun computeZoomRatioScalesWithFocalLengthAndClampsToDeviceBounds() {
+        val camEq = 24f
+        assertEquals(1.0f, FramelineMath.computeZoomRatio(camEq, null, 1.0f, 8.0f), 0.001f)
+        assertEquals(35f / 24f, FramelineMath.computeZoomRatio(camEq, 35, 1.0f, 8.0f), 0.001f)
+        assertEquals(45f / 24f, FramelineMath.computeZoomRatio(camEq, 45, 1.0f, 8.0f), 0.001f)
+        assertEquals(50f / 24f, FramelineMath.computeZoomRatio(camEq, 50, 1.0f, 8.0f), 0.001f)
+        assertEquals(135f / 24f, FramelineMath.computeZoomRatio(camEq, 135, 1.0f, 8.0f), 0.001f)
+        assertEquals(4.0f, FramelineMath.computeZoomRatio(camEq, 135, 1.0f, 4.0f), 0.001f)
+    }
 }

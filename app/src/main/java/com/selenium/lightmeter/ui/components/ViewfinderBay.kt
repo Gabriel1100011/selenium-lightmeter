@@ -51,6 +51,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -110,6 +111,18 @@ object FramelineMath {
         val left = (viewportWidth - adjW) / 2f
         val top = (viewportHeight - frameH) / 2f
         return FramelineRect(left = left, top = top, width = adjW, height = frameH)
+    }
+
+    fun computeZoomRatio(
+        cameraFocal35mmEq: Float,
+        targetFocalMm: Int?,
+        minZoomRatio: Float = 1.0f,
+        maxZoomRatio: Float = 8.0f
+    ): Float {
+        if (targetFocalMm == null) return 1.0f.coerceIn(minZoomRatio, maxZoomRatio)
+        val safeCamEq = cameraFocal35mmEq.coerceAtLeast(10f)
+        val desired = targetFocalMm.toFloat() / safeCamEq
+        return desired.coerceIn(minZoomRatio, maxZoomRatio)
     }
 }
 
@@ -390,9 +403,24 @@ private fun ReflectedViewfinderContent(
     val latestFrameEv = remember { AtomicReference<Double?>(null) }
     val latestRoiDeltaEv = remember { AtomicReference(0.0) }
     val boundCameraRef = remember { AtomicReference<Camera?>(null) }
+    var boundCamera by remember { mutableStateOf<Camera?>(null) }
     val cameraProviderRef = remember { AtomicReference<ProcessCameraProvider?>(null) }
     val previewViewRef = remember { AtomicReference<PreviewView?>(null) }
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
+
+    LaunchedEffect(boundCamera, frameline, cameraFocal35mmEq) {
+        val cam = boundCamera ?: return@LaunchedEffect
+        val zoomState = cam.cameraInfo.zoomState.value
+        val minZoom = zoomState?.minZoomRatio ?: 1.0f
+        val maxZoom = zoomState?.maxZoomRatio ?: 8.0f
+        val ratio = FramelineMath.computeZoomRatio(
+            cameraFocal35mmEq = cameraFocal35mmEq,
+            targetFocalMm = frameline.focalLengthMm,
+            minZoomRatio = minZoom,
+            maxZoomRatio = maxZoom
+        )
+        runCatching { cam.cameraControl.setZoomRatio(ratio) }
+    }
 
     DisposableEffect(Unit) {
         onRegisterSnapshotProvider { previewViewRef.get()?.bitmap }
@@ -401,6 +429,7 @@ private fun ReflectedViewfinderContent(
             runCatching { cameraProviderRef.get()?.unbindAll() }
             cameraProviderRef.set(null)
             boundCameraRef.set(null)
+            boundCamera = null
             analysisExecutor.shutdown()
         }
     }
@@ -480,6 +509,7 @@ private fun ReflectedViewfinderContent(
                             imageAnalysis
                         )
                         boundCameraRef.set(camera)
+                        boundCamera = camera
 
                         // Compute 35mm-equivalent focal length for accurate brightline framing
                         val cam2Info = Camera2CameraInfo.from(camera.cameraInfo)
@@ -547,50 +577,7 @@ private fun ReflectedViewfinderContent(
             val w = size.width
             val h = size.height
 
-            // 1. Classic Leica/Rangefinder Brightline Framelines (3:2 aspect)
-            val targetMm = frameline.focalLengthMm
-            if (targetMm != null) {
-                val rect = FramelineMath.computeFramelineRect(
-                    viewportWidth = w,
-                    viewportHeight = h,
-                    cameraFocal35mmEq = cameraFocal35mmEq,
-                    targetFocalMm = targetMm
-                )
-                val left = rect.left
-                val top = rect.top
-                val right = rect.right
-                val bottom = rect.bottom
-                val adjW = rect.width
-                val frameH = rect.height
-                val cornerLen = (minOf(adjW, frameH) * 0.20f)
-                    .coerceAtLeast(6.dp.toPx())
-                    .coerceAtMost(minOf(adjW, frameH) * 0.36f)
-
-                // Subtle periphery dim outside frameline
-                val dimColor = Color.Black.copy(alpha = 0.28f)
-                drawRect(dimColor, Offset(0f, 0f), androidx.compose.ui.geometry.Size(w, top))
-                drawRect(dimColor, Offset(0f, bottom), androidx.compose.ui.geometry.Size(w, h - bottom))
-                drawRect(dimColor, Offset(0f, top), androidx.compose.ui.geometry.Size(left, frameH))
-                drawRect(dimColor, Offset(right, top), androidx.compose.ui.geometry.Size(w - right, frameH))
-
-                // Brightline luminous corner brackets
-                val bright = Color(0xFFF9F3DE).copy(alpha = 0.88f)
-                val stroke = 2.4f
-                // Top-left
-                drawLine(bright, Offset(left, top), Offset(left + cornerLen, top), stroke, StrokeCap.Round)
-                drawLine(bright, Offset(left, top), Offset(left, top + cornerLen), stroke, StrokeCap.Round)
-                // Top-right
-                drawLine(bright, Offset(right, top), Offset(right - cornerLen, top), stroke, StrokeCap.Round)
-                drawLine(bright, Offset(right, top), Offset(right, top + cornerLen), stroke, StrokeCap.Round)
-                // Bottom-left
-                drawLine(bright, Offset(left, bottom), Offset(left + cornerLen, bottom), stroke, StrokeCap.Round)
-                drawLine(bright, Offset(left, bottom), Offset(left, bottom - cornerLen), stroke, StrokeCap.Round)
-                // Bottom-right
-                drawLine(bright, Offset(right, bottom), Offset(right - cornerLen, bottom), stroke, StrokeCap.Round)
-                drawLine(bright, Offset(right, bottom), Offset(right, bottom - cornerLen), stroke, StrokeCap.Round)
-            }
-
-            // 2. Metering Reticle (Center-Weighted 12mm-style ring vs. Spot precision circle)
+            // Metering Reticle (Center-Weighted 12mm-style ring vs. Spot precision circle)
             when (meteringPattern) {
                 ViewfinderMeteringPattern.CENTER_WEIGHTED -> {
                     val center = Offset(w / 2f, h / 2f)

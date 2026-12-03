@@ -9,10 +9,12 @@ import com.selenium.lightmeter.data.AppSettings
 import com.selenium.lightmeter.data.db.FilmRollEntity
 import com.selenium.lightmeter.data.db.FilmRollWithCount
 import com.selenium.lightmeter.data.db.LoggedFrameEntity
+import com.selenium.lightmeter.data.db.ManualFlashEntity
 import com.selenium.lightmeter.domain.ApertureStop
 import com.selenium.lightmeter.domain.ExposureEvaluation
 import com.selenium.lightmeter.domain.ExposureMath
 import com.selenium.lightmeter.domain.FilmFormat
+import com.selenium.lightmeter.domain.FlashPower
 import com.selenium.lightmeter.domain.FramelineOption
 import com.selenium.lightmeter.domain.IsoStop
 import com.selenium.lightmeter.domain.MeterTheme
@@ -51,6 +53,11 @@ data class TimerUiState(
     val isFinished: Boolean = false
 )
 
+data class FlashUiState(
+    val power: FlashPower = FlashPower.FULL,
+    val distanceMeters: Double = 2.5
+)
+
 data class MeterUiState(
     val settings: AppSettings = AppSettings(),
     val liveEv100: Double = 12.0,
@@ -76,7 +83,8 @@ data class MeterUiState(
         dialedShutter = StopScales.nearestShutter(7.0, StopIncrement.FULL),
         increment = StopIncrement.FULL
     ),
-    val timer: TimerUiState = TimerUiState()
+    val timer: TimerUiState = TimerUiState(),
+    val flash: FlashUiState = FlashUiState()
 ) {
     val activeEv100: Double
         get() = if (isHeld && heldEv100 != null) heldEv100 else liveEv100
@@ -93,14 +101,9 @@ data class MeterUiState(
      */
     val effectiveAperture: ApertureStop
         get() = when (settings.theme) {
-            MeterTheme.CHROME_SLR -> when (slrLockMode) {
+            MeterTheme.CHROME_SLR, MeterTheme.HANDHELD_METER -> when (slrLockMode) {
                 SlrLockMode.SHUTTER_LOCK -> evaluation.recommendedAperture
                 else -> apertureStop
-            }
-            MeterTheme.HANDHELD_METER -> {
-                val pairs = evaluation.equivalentPairs
-                if (pairs.isNotEmpty()) pairs[selectedCoupledIndex.coerceIn(0, pairs.lastIndex)].aperture
-                else apertureStop
             }
             MeterTheme.BLACK_BRASS_SLR -> when (priorityMode) {
                 PriorityMode.APERTURE_PRIORITY -> apertureStop
@@ -110,14 +113,9 @@ data class MeterUiState(
 
     val effectiveShutter: ShutterStop
         get() = when (settings.theme) {
-            MeterTheme.CHROME_SLR -> when (slrLockMode) {
+            MeterTheme.CHROME_SLR, MeterTheme.HANDHELD_METER -> when (slrLockMode) {
                 SlrLockMode.APERTURE_LOCK -> evaluation.recommendedShutter
                 else -> shutterStop
-            }
-            MeterTheme.HANDHELD_METER -> {
-                val pairs = evaluation.equivalentPairs
-                if (pairs.isNotEmpty()) pairs[selectedCoupledIndex.coerceIn(0, pairs.lastIndex)].shutter
-                else shutterStop
             }
             MeterTheme.BLACK_BRASS_SLR -> when (priorityMode) {
                 PriorityMode.APERTURE_PRIORITY -> evaluation.recommendedShutter
@@ -155,6 +153,12 @@ class MeterViewModel(private val container: AppContainer) : ViewModel() {
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val flashes: StateFlow<List<ManualFlashEntity>> = dao.observeFlashes()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _selectedFlashId = MutableStateFlow<Long?>(null)
+    val selectedFlashId: StateFlow<Long?> = _selectedFlashId.asStateFlow()
+
     private var incidentJob: Job? = null
     private var timerJob: Job? = null
     private var smoothedEv: Double? = null
@@ -163,6 +167,7 @@ class MeterViewModel(private val container: AppContainer) : ViewModel() {
     init {
         observeSettings()
         observeRollDefaultSelection()
+        observeFlashDefaultSelection()
     }
 
     private fun observeSettings() {
@@ -227,6 +232,9 @@ class MeterViewModel(private val container: AppContainer) : ViewModel() {
                 if (settings.activeRollId != null && _selectedRollId.value == null) {
                     _selectedRollId.value = settings.activeRollId
                 }
+                if (settings.activeFlashId != null && _selectedFlashId.value == null) {
+                    _selectedFlashId.value = settings.activeFlashId
+                }
 
                 if (settings.meteringMode == MeteringMode.INCIDENT) {
                     startIncidentSensor()
@@ -242,6 +250,18 @@ class MeterViewModel(private val container: AppContainer) : ViewModel() {
             rolls.collect { list ->
                 if (list.isNotEmpty() && (_selectedRollId.value == null || list.none { it.roll.id == _selectedRollId.value })) {
                     _selectedRollId.value = list.first().roll.id
+                }
+            }
+        }
+    }
+
+    private fun observeFlashDefaultSelection() {
+        viewModelScope.launch {
+            flashes.collect { list ->
+                if (list.isEmpty()) {
+                    _selectedFlashId.value = null
+                } else if (_selectedFlashId.value == null || list.none { it.id == _selectedFlashId.value }) {
+                    _selectedFlashId.value = list.first().id
                 }
             }
         }
@@ -726,6 +746,62 @@ class MeterViewModel(private val container: AppContainer) : ViewModel() {
         _selectedRollId.value = id
         settingsRepo.setActiveRollId(id)
         return id
+    }
+
+    // --- Manual Flash Calculator ---
+    fun selectFlash(flashId: Long) {
+        tactile.trigger(ClickStyle.DIAL_DETENT)
+        _selectedFlashId.value = flashId
+        viewModelScope.launch { settingsRepo.setActiveFlashId(flashId) }
+    }
+
+    fun createFlash(name: String, guideNumberIso100Meters: Double) {
+        val cleanName = name.trim().ifBlank { "Manual Flash" }
+        val safeGn = guideNumberIso100Meters.coerceIn(1.0, 200.0)
+        viewModelScope.launch {
+            val id = dao.insertFlash(
+                ManualFlashEntity(
+                    name = cleanName,
+                    guideNumberIso100Meters = safeGn
+                )
+            )
+            _selectedFlashId.value = id
+            settingsRepo.setActiveFlashId(id)
+            tactile.trigger(ClickStyle.MECHANICAL_SWITCH)
+        }
+    }
+
+    fun updateFlash(flash: ManualFlashEntity) {
+        val cleanName = flash.name.trim().ifBlank { "Manual Flash" }
+        val safeGn = flash.guideNumberIso100Meters.coerceIn(1.0, 200.0)
+        viewModelScope.launch {
+            dao.updateFlash(flash.copy(name = cleanName, guideNumberIso100Meters = safeGn))
+            tactile.trigger(ClickStyle.MECHANICAL_SWITCH)
+        }
+    }
+
+    fun deleteFlash(flash: ManualFlashEntity) {
+        viewModelScope.launch {
+            dao.deleteFlash(flash)
+            if (_selectedFlashId.value == flash.id) {
+                val nextId = flashes.value.firstOrNull { it.id != flash.id }?.id
+                _selectedFlashId.value = nextId
+                settingsRepo.setActiveFlashId(nextId)
+            }
+            tactile.trigger(ClickStyle.MECHANICAL_SWITCH)
+        }
+    }
+
+    fun setFlashPower(power: FlashPower) {
+        if (_uiState.value.flash.power == power) return
+        tactile.trigger(ClickStyle.DIAL_DETENT)
+        _uiState.update { it.copy(flash = it.flash.copy(power = power)) }
+    }
+
+    fun setFlashDistanceMeters(meters: Double) {
+        val clamped = ((meters.coerceIn(0.5, 30.0) * 10.0).roundToLong() / 10.0)
+        if (abs(clamped - _uiState.value.flash.distanceMeters) < 0.05) return
+        _uiState.update { it.copy(flash = it.flash.copy(distanceMeters = clamped)) }
     }
 
     override fun onCleared() {

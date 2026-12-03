@@ -390,6 +390,221 @@ fun GalvanometerEvNeedle(
 }
 
 /**
+ * 1973 Minolta SR-T 102 Black follow-needle ("lollipop") galvanometer window.
+ * Draws the live/held Meter Needle (targetEv, crimson-orange) and the coupled
+ * Lollipop Follower Needle (dialedEv, dark gunmetal ring). Aligning the lollipop
+ * ring over the meter needle tip indicates balanced exposure (|ΔEV| <= 0.25).
+ */
+@Composable
+fun LollipopMatchNeedleGauge(
+    targetEv: Double,
+    dialedEv: Double,
+    palette: VintagePalette,
+    modifier: Modifier = Modifier
+) {
+    val clampedTarget = targetEv.coerceIn(EvNeedleMath.MIN_EV - 0.4, EvNeedleMath.MAX_EV + 0.4).toFloat()
+    val clampedDialed = dialedEv.coerceIn(EvNeedleMath.MIN_EV - 0.4, EvNeedleMath.MAX_EV + 0.4).toFloat()
+
+    val animatedTargetEv by animateFloatAsState(
+        targetValue = clampedTarget,
+        animationSpec = spring(
+            dampingRatio = 0.62f,
+            stiffness = Spring.StiffnessLow
+        ),
+        label = "srt_meter_needle"
+    )
+    val animatedDialedEv by animateFloatAsState(
+        targetValue = clampedDialed,
+        animationSpec = spring(
+            dampingRatio = 0.68f,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "srt_lollipop_needle"
+    )
+
+    val deviationEv = targetEv - dialedEv
+    val isBalanced = abs(deviationEv) <= 0.25
+    val isOutOfScale = targetEv < EvNeedleMath.MIN_EV || targetEv > EvNeedleMath.MAX_EV
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(66.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(Color(0xFF141311))
+            .border(1.4.dp, palette.dialRimLight.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
+            .padding(3.dp)
+    ) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(60.dp)
+                .clip(RoundedCornerShape(6.dp))
+        ) {
+            val w = size.width
+            val h = size.height
+
+            // Warm vintage parchment meter window
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color(0xFFE7DFCB), Color(0xFFD6CCB4), Color(0xFFC5B99E))
+                )
+            )
+
+            val pivot = Offset(w / 2f, h * 2.15f)
+            val arcRadius = h * 1.70f
+
+            val labelPaint = Paint().apply {
+                isAntiAlias = true
+                textAlign = Paint.Align.CENTER
+                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                textSize = (h * 0.21f).coerceIn(18f, 26f)
+            }
+
+            // 0 .. 18 EV scale ticks
+            for (evInt in 0..18) {
+                val angleDeg = EvNeedleMath.evToAngleDeg(evInt.toDouble())
+                val rad = angleDeg * PI / 180.0
+                val ca = cos(rad).toFloat()
+                val sa = sin(rad).toFloat()
+
+                val isMajor = evInt % 2 == 0
+                val isEdge = evInt <= 2 || evInt >= 16
+                val rOuter = arcRadius + h * 0.11f
+                val rInner = if (isMajor) arcRadius - h * 0.12f else arcRadius - h * 0.03f
+
+                drawLine(
+                    color = when {
+                        isEdge -> Color(0xFFB72E1E)
+                        else -> Color(0xFF26231F)
+                    },
+                    start = Offset(pivot.x + ca * rInner, pivot.y + sa * rInner),
+                    end = Offset(pivot.x + ca * rOuter, pivot.y + sa * rOuter),
+                    strokeWidth = if (isMajor) 2.4f else 1.4f,
+                    cap = StrokeCap.Round
+                )
+
+                if (isMajor) {
+                    labelPaint.color = if (isEdge) Color(0xFFB72E1E).toArgb() else Color(0xFF28241E).toArgb()
+                    val lr = arcRadius + h * 0.22f
+                    drawContext.canvas.nativeCanvas.drawText(
+                        evInt.toString(),
+                        pivot.x + ca * lr,
+                        pivot.y + sa * lr + labelPaint.textSize * 0.28f,
+                        labelPaint
+                    )
+                }
+            }
+
+            // Corner "CLC EV" stamp (top-left) and match status (top-right)
+            val cornerPaint = Paint().apply {
+                isAntiAlias = true
+                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                textSize = (h * 0.18f).coerceIn(16f, 22f)
+            }
+            cornerPaint.textAlign = Paint.Align.LEFT
+            cornerPaint.color = Color(0xFF3E3A33).toArgb()
+            drawContext.canvas.nativeCanvas.drawText("EV", 12.dp.toPx(), h * 0.28f, cornerPaint)
+
+            cornerPaint.textAlign = Paint.Align.RIGHT
+            cornerPaint.color = when {
+                isOutOfScale -> Color(0xFFB72E1E).toArgb()
+                isBalanced -> Color(0xFF1D7A42).toArgb()
+                else -> Color(0xFF3E3A33).toArgb()
+            }
+            val rightLabel = when {
+                isBalanced -> "OK • ${"%.1f".format(targetEv)}"
+                deviationEv > 0 -> "+${"%.1f".format(deviationEv)} EV"
+                else -> "${"%.1f".format(deviationEv)} EV"
+            }
+            drawContext.canvas.nativeCanvas.drawText(
+                rightLabel,
+                w - 12.dp.toPx(),
+                h * 0.28f,
+                cornerPaint
+            )
+
+            // 1. Live Meter Needle (Target EV) — thin crimson-orange pointer
+            val meterRad = EvNeedleMath.evToAngleDeg(animatedTargetEv.toDouble()) * PI / 180.0
+            val mCos = cos(meterRad).toFloat()
+            val mSin = sin(meterRad).toFloat()
+            val mTip = Offset(pivot.x + mCos * (arcRadius + h * 0.10f), pivot.y + mSin * (arcRadius + h * 0.10f))
+            val mTail = Offset(pivot.x + mCos * (arcRadius - h * 0.55f), pivot.y + mSin * (arcRadius - h * 0.55f))
+
+            drawLine(
+                color = Color.Black.copy(alpha = 0.18f),
+                start = Offset(mTail.x + 2f, mTail.y + 2f),
+                end = Offset(mTip.x + 2f, mTip.y + 2f),
+                strokeWidth = 3.2f,
+                cap = StrokeCap.Round
+            )
+            drawLine(
+                color = Color(0xFFD94226),
+                start = mTail,
+                end = mTip,
+                strokeWidth = 3.0f,
+                cap = StrokeCap.Round
+            )
+
+            // 2. Lollipop Follower Needle (Dialed EV) — shaft + open ring at tip
+            val lolliRad = EvNeedleMath.evToAngleDeg(animatedDialedEv.toDouble()) * PI / 180.0
+            val lCos = cos(lolliRad).toFloat()
+            val lSin = sin(lolliRad).toFloat()
+            val ringRadius = (h * 0.105f).coerceIn(5.5f, 8.5f)
+            val ringCenter = Offset(
+                pivot.x + lCos * (arcRadius + h * 0.04f),
+                pivot.y + lSin * (arcRadius + h * 0.04f)
+            )
+            val lShaftEnd = Offset(
+                ringCenter.x - lCos * ringRadius,
+                ringCenter.y - lSin * ringRadius
+            )
+            val lTail = Offset(
+                pivot.x + lCos * (arcRadius - h * 0.55f),
+                pivot.y + lSin * (arcRadius - h * 0.55f)
+            )
+            val lolliColor = if (isBalanced) Color(0xFF1D7A42) else Color(0xFF1F1E1C)
+
+            drawLine(
+                color = Color.Black.copy(alpha = 0.22f),
+                start = Offset(lTail.x + 2.5f, lTail.y + 2.5f),
+                end = Offset(lShaftEnd.x + 2.5f, lShaftEnd.y + 2.5f),
+                strokeWidth = 3.0f,
+                cap = StrokeCap.Round
+            )
+            drawLine(
+                color = lolliColor,
+                start = lTail,
+                end = lShaftEnd,
+                strokeWidth = 2.8f,
+                cap = StrokeCap.Round
+            )
+            drawCircle(
+                color = Color.Black.copy(alpha = 0.20f),
+                radius = ringRadius,
+                center = Offset(ringCenter.x + 2f, ringCenter.y + 2f),
+                style = Stroke(width = 2.8f)
+            )
+            drawCircle(
+                color = lolliColor,
+                radius = ringRadius,
+                center = ringCenter,
+                style = Stroke(width = 2.6f)
+            )
+
+            // Subtle top glass inner shadow
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color.Black.copy(alpha = 0.26f), Color.Transparent),
+                    startY = 0f,
+                    endY = h * 0.28f
+                )
+            )
+        }
+    }
+}
+
+/**
  * 1970s Canon AE-1 / Olympus OM-2 smoked-glass warm red/amber LED readout strip.
  */
 @Composable

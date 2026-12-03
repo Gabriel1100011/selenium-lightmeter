@@ -20,8 +20,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Book
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Camera
-import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -55,13 +55,14 @@ import com.selenium.lightmeter.ui.settings.SettingsSheet
 import com.selenium.lightmeter.ui.themes.BlackBrassSlrFaceplate
 import com.selenium.lightmeter.ui.themes.ChromeSlrFaceplate
 import com.selenium.lightmeter.ui.themes.HandheldMeterFaceplate
-import com.selenium.lightmeter.ui.timer.ReciprocityTimerScreen
+import com.selenium.lightmeter.ui.tools.ToolMode
+import com.selenium.lightmeter.ui.tools.ToolsScreen
 import kotlinx.coroutines.launch
 
 enum class SeleniumTab(val label: String, val icon: ImageVector) {
     METER("METER", Icons.Default.Camera),
     FILM_LOG("FILM LOG", Icons.Default.Book),
-    TIMER("TIMER", Icons.Default.Timer)
+    TOOLS("TOOLS", Icons.Default.Build)
 }
 
 @Composable
@@ -73,9 +74,12 @@ fun SeleniumRoot(
     val rolls by viewModel.rolls.collectAsStateWithLifecycle()
     val selectedRollId by viewModel.selectedRollId.collectAsStateWithLifecycle()
     val frames by viewModel.framesForSelectedRoll.collectAsStateWithLifecycle()
+    val flashes by viewModel.flashes.collectAsStateWithLifecycle()
+    val selectedFlashId by viewModel.selectedFlashId.collectAsStateWithLifecycle()
 
     val palette = remember(state.settings.theme) { SeleniumPalettes.forTheme(state.settings.theme) }
     var activeTab by remember { mutableStateOf(SeleniumTab.METER) }
+    var activeTool by remember { mutableStateOf(ToolMode.RECIPROCITY) }
     var showSettingsSheet by remember { mutableStateOf(false) }
     var showLogFrameSheet by remember { mutableStateOf(false) }
 
@@ -126,7 +130,8 @@ fun SeleniumRoot(
                                 viewModel = viewModel,
                                 onOpenReciprocityTimer = {
                                     viewModel.loadCurrentExposureIntoTimer()
-                                    switchTab(SeleniumTab.TIMER)
+                                    activeTool = ToolMode.RECIPROCITY
+                                    switchTab(SeleniumTab.TOOLS)
                                 },
                                 onRegisterSnapshotProvider = { provider ->
                                     snapshotProvider = provider
@@ -155,16 +160,26 @@ fun SeleniumRoot(
                             )
                         }
 
-                        SeleniumTab.TIMER -> {
-                            ReciprocityTimerScreen(
+                        SeleniumTab.TOOLS -> {
+                            ToolsScreen(
+                                activeTool = activeTool,
+                                onSelectTool = { activeTool = it },
                                 state = state,
+                                flashes = flashes,
+                                selectedFlashId = selectedFlashId,
                                 palette = palette,
                                 onLoadCurrentShutter = viewModel::loadCurrentExposureIntoTimer,
                                 onSetMeteredSeconds = viewModel::setTimerMeteredSeconds,
                                 onSelectStock = viewModel::setReciprocityStock,
                                 onSetCustomP = viewModel::setCustomReciprocityP,
                                 onToggleStartPause = viewModel::toggleTimerStartPause,
-                                onReset = viewModel::resetTimer
+                                onReset = viewModel::resetTimer,
+                                onSelectFlash = viewModel::selectFlash,
+                                onCreateFlash = viewModel::createFlash,
+                                onUpdateFlash = viewModel::updateFlash,
+                                onDeleteFlash = viewModel::deleteFlash,
+                                onSelectPower = viewModel::setFlashPower,
+                                onSetDistanceMeters = viewModel::setFlashDistanceMeters
                             )
                         }
                     }
@@ -283,8 +298,10 @@ private fun MeterHomeContent(
                     state = state,
                     palette = palette,
                     onSelectIsoIndex = viewModel::onSelectIsoIndex,
-                    onSelectCoupledPairIndex = viewModel::onSelectCoupledPairIndex,
+                    onSelectApertureIndex = viewModel::onSelectApertureIndex,
+                    onSelectShutterIndex = viewModel::onSelectShutterIndex,
                     onSelectExposureComp = viewModel::onSelectExposureComp,
+                    onSelectSlrLockMode = viewModel::onSelectSlrLockMode,
                     onToggleHold = viewModel::onToggleHold,
                     onOpenReciprocityTimer = onOpenReciprocityTimer
                 )
